@@ -5,5 +5,6 @@
         <TextView android:id="@+id/tvMeta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="@color/muted" android:textSize="9sp" android:ellipsize="end" android:maxLines="1"/>
     </LinearLayout>
     <TextView android:id="@+id/tvDuration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:textColor="@color/brass" android:textSize="11sp"/>
+    <ImageButton android:id="@+id/btnShare" style="@style/AurelIconButton" android:src="@drawable/ic_share" android:contentDescription="@string/share"/>
     <ImageButton android:id="@+id/btnFavorite" style="@style/AurelIconButton" android:layout_width="48dp" android:padding="12dp" android:src="@drawable/ic_star" android:contentDescription="@string/favorites"/>
 </LinearLayout>

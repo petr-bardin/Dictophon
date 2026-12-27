@@ -15,7 +15,8 @@ data class RecordingItem(val recording: Recording, val favorite: Boolean, val st
 class RecorderAdapter(
     private val onClick: (Recording) -> Unit,
     private val onLongClick: (Recording) -> Unit,
-    private val onFavorite: (Recording) -> Unit
+    private val onFavorite: (Recording) -> Unit,
+    private val onShare: (Recording) -> Unit
 ) : ListAdapter<RecordingItem, RecorderAdapter.VH>(DIFF) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(ItemRecordingBinding.inflate(LayoutInflater.from(parent.context), parent, false))
     override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(getItem(position))
@@ -29,6 +30,8 @@ class RecorderAdapter(
             root.contentDescription = root.context.getString(R.string.play_recording, item.title)
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item); true }
+            btnShare.contentDescription = root.context.getString(R.string.share_recording, item.title)
+            btnShare.setOnClickListener { onShare(item) }
             btnFavorite.alpha = if (row.favorite) 1f else .35f
             btnFavorite.isSelected = row.favorite
             btnFavorite.contentDescription = root.context.getString(if(row.favorite) R.string.remove_favorite else R.string.add_favorite, item.title)

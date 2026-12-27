@@ -126,6 +126,7 @@ object RecordingRepository {
         if (deleted) {
             TranscriptionWorker.cancel(context, uri)
             Transcripts.remove(context, uri)
+            RecordingShare.clear(context, uri)
             context.getSharedPreferences("recording_metadata", Context.MODE_PRIVATE).edit().remove("markers:$uri").apply()
         }
         deleted

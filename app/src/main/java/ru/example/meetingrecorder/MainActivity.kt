@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import ru.example.meetingrecorder.databinding.TranscriptHeadingBinding
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import kotlinx.coroutines.ensureActive
@@ -110,8 +111,9 @@ class MainActivity : AppCompatActivity() {
         exportSource = savedInstanceState?.getString("exportSource")?.let(Uri::parse)
         binding = ActivityMainBinding.inflate(layoutInflater); setContentView(binding.root)
         favoriteUris = preferences.getStringSet("favorites", emptySet()).orEmpty().toMutableSet()
-        recorderAdapter = RecorderAdapter({ playRecording(it) }, { showRecordingActions(it) }, { toggleFavorite(it) })
+        recorderAdapter = RecorderAdapter({ playRecording(it) }, { showRecordingActions(it) }, { toggleFavorite(it) }, { showShare(it) })
         binding.rvRecordings.adapter = recorderAdapter
+        lifecycleScope.launch(Dispatchers.IO) { RecordingShare.prune(applicationContext) }
         binding.btnRecord.setOnClickListener { onRecordButtonClicked() }
         binding.btnStop.setOnClickListener { showSaveDialog() }
         binding.btnMarker.setOnClickListener {
@@ -120,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnArchive.setOnClickListener { showArchive(true); refreshRecordings() }
         binding.btnStudio.setOnClickListener { showArchive(false) }
         binding.btnInfo.setOnClickListener {
-            AlertDialog.Builder(this).setTitle("AUREL 2.0").setMessage(R.string.about_text)
+            AlertDialog.Builder(this).setTitle("AUREL 2.1").setMessage(R.string.about_text)
                 .setNeutralButton("Импорт M4A") { _, _ -> chooseAudio.launch(arrayOf("audio/*", "video/mp4")) }
                 .setPositiveButton(R.string.ok, null).show()
         }
@@ -277,6 +279,7 @@ class MainActivity : AppCompatActivity() {
         val markers = RecordingRepository.markers(this, uri)
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (uri in ready) actions += "Открыть текст" to { showText(recording) }
+        actions += getString(R.string.share) to { showShare(recording) }
         if (work[TranscriptionWorker.name(uri)]?.state?.isFinished == false) {
             actions += "Отменить расшифровку" to { TranscriptionWorker.cancel(this, uri) }
         } else {
@@ -299,6 +302,45 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null).show()
     }
 
+    private fun showShare(item: Recording, openRows: List<Passage>? = null) {
+        lifecycleScope.launch {
+            val rows = openRows ?: withContext(Dispatchers.IO) {
+                if (!Transcripts.exists(applicationContext, item.uri)) emptyList()
+                else runCatching { Transcripts.read(applicationContext, item.uri) }.getOrNull()
+            }
+            if (rows == null) message("Не удалось прочитать текст. Доступно только аудио.")
+            val choices = RecordingShare.options(rows.orEmpty())
+            if (choices.size == 1) {
+                if (rows != null && item.uri in ready) message(R.string.share_no_speech)
+                sendToChooser(item, RecordingShare.Mode.AUDIO, emptyList())
+            } else {
+                AlertDialog.Builder(this@MainActivity).setTitle(R.string.share)
+                    .setItems(choices.map { getString(it.label) }.toTypedArray()) { _, index ->
+                        sendToChooser(item, choices[index], rows.orEmpty())
+                    }.setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+    }
+
+    private fun sendToChooser(item: Recording, mode: RecordingShare.Mode, rows: List<Passage>) {
+        lifecycleScope.launch {
+            val send = withContext(Dispatchers.IO) {
+                runCatching { RecordingShare.intent(applicationContext, item, mode, rows) }.getOrNull()
+            }
+            if (send == null) {
+                message(R.string.share_failed)
+                return@launch
+            }
+            try {
+                startActivity(Intent.createChooser(send, getString(R.string.share)))
+            } catch (_: ActivityNotFoundException) {
+                message(R.string.share_no_app)
+            } catch (_: SecurityException) {
+                message(R.string.share_no_app)
+            }
+        }
+    }
+
     private fun showText(recording: Recording) {
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
@@ -307,7 +349,10 @@ class MainActivity : AppCompatActivity() {
             if (rows == null) { message("Не удалось прочитать текст. Повторите расшифровку."); return@launch }
             if (rows.isEmpty()) { message("В записи не обнаружена речь"); return@launch }
             val needle = binding.etSearch.text.toString().trim()
-            val dialog = AlertDialog.Builder(this@MainActivity).setTitle(recording.title)
+            val heading = TranscriptHeadingBinding.inflate(layoutInflater)
+            heading.tvTitle.text = recording.title
+            heading.btnShare.setOnClickListener { showShare(recording, rows) }
+            val dialog = AlertDialog.Builder(this@MainActivity).setCustomTitle(heading.root)
                 .setAdapter(PassageAdapter(this@MainActivity, rows, needle)) { _, i ->
                     playRecording(recording, rows[i].ms.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                 }.setNeutralButton("Копировать") { _, _ ->
@@ -339,7 +384,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching {
                     val rows = Transcripts.read(applicationContext, source)
                     checkNotNull(contentResolver.openOutputStream(target, "wt")).bufferedWriter().use { writer ->
-                        rows.forEach { writer.appendLine("${RecordingRepository.formatDuration(it.ms / 1000)}  ${it.text}") }
+                        RecordingShare.writeText(writer, rows)
                     }
                 }.isSuccess
             }

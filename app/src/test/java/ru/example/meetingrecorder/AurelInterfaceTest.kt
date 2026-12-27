@@ -36,6 +36,26 @@ class AurelInterfaceTest {
     }
     @After fun destroyService() { serviceController.destroy() }
 
+    @Test fun shareButtonIsSeparateFromPlayAndFavoriteOnNarrowArchiveRows() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val item = Recording(1, "Планёрка с проектировщиками", 0, 3600, 1_500_000, android.net.Uri.parse("content://media/1"))
+            var shared: Recording? = null
+            val adapter = RecorderAdapter({ fail("play") }, { fail("menu") }, { fail("favorite") }, { shared = it })
+            val holder = adapter.onCreateViewHolder(activity.findViewById(R.id.rvRecordings), 0)
+            holder.bind(RecordingItem(item, false, "Текст готов"))
+            val row = holder.itemView
+            layout(row, 280, 78)
+            val button = row.findViewById<ImageButton>(R.id.btnShare)
+            assertTrue(button.width >= 48 && button.height >= 48)
+            assertTrue(button.right <= row.findViewById<ImageButton>(R.id.btnFavorite).left)
+            assertTrue(button.performClick())
+            assertEquals(item, shared)
+            capture(row, "share-compact")
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun archiveAndStudioNavigationKeepTheMainControlsReachable() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
