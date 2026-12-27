@@ -1,0 +1,11 @@
+AUREL 2.0
+Source and build instructions: https://github.com/petr-bardin/Dictophon/tree/codex/aurel-2.0
+The combined build with TinyASR is distributed under GPL-3.0-or-later.
+See LICENSE.txt in this directory.
+
+TinyASR, including en-ru-uk.tzf.gz: Telegram Messenger
+https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b
+https://huggingface.co/TelegramMessenger/TinyASR
+Training data attribution: https://huggingface.co/datasets/espnet/yodas3
+
+Silero VAD: https://github.com/snakers4/silero-vad (see Silero-MIT.txt).

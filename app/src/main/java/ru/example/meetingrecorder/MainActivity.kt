@@ -20,6 +20,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -48,6 +52,25 @@ class MainActivity : AppCompatActivity() {
     private var seeking = false
     private val handler = Handler(Looper.getMainLooper())
     private var saveDialog: AlertDialog? = null
+
+    private var filterJob: Job? = null
+    private var work = emptyMap<String, WorkInfo>()
+    private var ready = emptySet<Uri>()
+    private val chooseAudio = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            message("Копируем запись в архив…")
+            val copy = withContext(Dispatchers.IO) {
+                runCatching { RecordingRepository.importAudio(applicationContext, uri) }
+            }
+            copy.onSuccess {
+                showArchive(true)
+                favoritesOnly = false
+                binding.etSearch.text.clear()
+                refreshRecordings()
+                message("Копия сохранена. Оригинал остался на месте.")
+            }.onFailure { message("Не удалось импортировать. Выберите запись M4A и проверьте свободное место.") }
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasRecordPermission()) startRecordingFlow() else message(R.string.permission_denied)
@@ -84,6 +107,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        exportSource = savedInstanceState?.getString("exportSource")?.let(Uri::parse)
         binding = ActivityMainBinding.inflate(layoutInflater); setContentView(binding.root)
         favoriteUris = preferences.getStringSet("favorites", emptySet()).orEmpty().toMutableSet()
         recorderAdapter = RecorderAdapter({ playRecording(it) }, { showRecordingActions(it) }, { toggleFavorite(it) })
@@ -95,7 +119,21 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnArchive.setOnClickListener { showArchive(true); refreshRecordings() }
         binding.btnStudio.setOnClickListener { showArchive(false) }
-        binding.btnInfo.setOnClickListener { AlertDialog.Builder(this).setTitle("AUREL").setMessage(R.string.about_text).setPositiveButton(R.string.ok, null).show() }
+        binding.btnInfo.setOnClickListener {
+            AlertDialog.Builder(this).setTitle("AUREL 2.0").setMessage(R.string.about_text)
+                .setNeutralButton("Импорт M4A") { _, _ -> chooseAudio.launch(arrayOf("audio/*", "video/mp4")) }
+                .setPositiveButton(R.string.ok, null).show()
+        }
+        // Even if Android cannot initialize its scheduler, recording and playback must work.
+        val manager = runCatching { WorkManager.getInstance(this) }.getOrNull()
+        manager?.getWorkInfosByTagLiveData(TranscriptionWorker.TAG)?.observe(this) { jobs ->
+            work = jobs.mapNotNull { job ->
+                job.tags.firstOrNull { it.startsWith(TranscriptionWorker.TAG + ":") }?.let { it to job }
+            }.groupBy({ it.first }, { it.second }).mapValues { (_, entries) ->
+                entries.firstOrNull { !it.state.isFinished } ?: entries.last()
+            }
+            filterRecordings()
+        }
         binding.etSearch.doAfterTextChanged { filterRecordings() }
         binding.btnAll.setOnClickListener { favoritesOnly = false; filterRecordings() }
         binding.btnFavorites.setOnClickListener { favoritesOnly = true; filterRecordings() }
@@ -130,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); saveDialog?.dismiss(); super.onDestroy() }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putBundle("instrument",binding.instrument.visualState()); outState.putBoolean("archive", archiveVisible); outState.putBoolean("favorites", favoritesOnly); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putString("exportSource", exportSource?.toString()); outState.putBundle("instrument",binding.instrument.visualState()); outState.putBoolean("archive", archiveVisible); outState.putBoolean("favorites", favoritesOnly); super.onSaveInstanceState(outState) }
 
     private fun detachServiceListeners() { service?.apply { onTickListener = null; onStateListener = null; onFinishedListener = null } }
     private fun hasRecordPermission() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -194,10 +232,25 @@ class MainActivity : AppCompatActivity() {
     }
     private fun filterRecordings() {
         val query = binding.etSearch.text.toString().trim()
-        val shown = recordings.filter { (!favoritesOnly || it.uri.toString() in favoriteUris) && it.title.contains(query, ignoreCase=true) }
-        recorderAdapter.submitList(shown.map { RecordingItem(it,it.uri.toString() in favoriteUris) })
+        val candidates = recordings.filter { !favoritesOnly || it.uri.toString() in favoriteUris }
+        filterJob?.cancel()
+        filterJob = lifecycleScope.launch {
+            if (query.isNotEmpty()) delay(180)
+            val found = mutableSetOf<Uri>()
+            val shown = withContext(Dispatchers.IO) {
+                candidates.filter { item ->
+                    ensureActive()
+                    if (Transcripts.exists(applicationContext, item.uri)) found.add(item.uri)
+                    item.title.contains(query, ignoreCase = true) ||
+                        (item.uri in found && runCatching { Transcripts.read(applicationContext, item.uri)
+                            .any { it.text.contains(query, ignoreCase = true) } }.getOrDefault(false))
+                }
+            }
+            ready = found
+            recorderAdapter.submitList(shown.map { RecordingItem(it, it.uri.toString() in favoriteUris, status(it.uri)) })
+            binding.tvEmpty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+        }
         binding.tvFileCount.text = String.format(Locale.US,"%02d",recordings.size)
-        binding.tvEmpty.visibility = if(shown.isEmpty()) View.VISIBLE else View.GONE
         binding.tvEmpty.setText(if(query.isNotEmpty()) R.string.no_results else if(favoritesOnly) R.string.no_favorites else R.string.list_empty)
         binding.btnAll.isSelected = !favoritesOnly; binding.btnFavorites.isSelected = favoritesOnly
         binding.btnAll.setTextColor(ContextCompat.getColor(this, if(favoritesOnly) R.color.muted else R.color.brass))
@@ -208,13 +261,92 @@ class MainActivity : AppCompatActivity() {
         if(!favoriteUris.add(uri)) favoriteUris.remove(uri)
         preferences.edit().putStringSet("favorites",favoriteUris.toSet()).apply(); filterRecordings()
     }
-    private fun showRecordingActions(recording: Recording) {
-        val markers = RecordingRepository.markers(this, recording.uri)
-        if(markers.isEmpty()) confirmDelete(recording) else AlertDialog.Builder(this).setTitle(recording.title)
-            .setItems(arrayOf(getString(R.string.show_markers),getString(R.string.delete_ok))) { _, which -> if(which==1) confirmDelete(recording) else {
-                AlertDialog.Builder(this).setTitle(R.string.show_markers).setItems(markers.mapIndexed { index, ms -> getString(R.string.marker_list_item,index+1,RecordingRepository.formatDuration(ms/1000)) }.toTypedArray()) { _, index -> playRecording(recording,markers[index].coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }.setNegativeButton(R.string.cancel,null).show()
-            } }.show()
+    private fun status(uri: Uri): String? {
+        val job = work[TranscriptionWorker.name(uri)]
+        return when {
+            job?.state == WorkInfo.State.RUNNING -> "Расшифровка · ${job.progress.getInt("progress", 0)}%"
+            job != null && !job.state.isFinished -> "В очереди"
+            uri in ready -> "Текст готов"
+            job?.state == WorkInfo.State.FAILED -> "Ошибка расшифровки"
+            else -> null
+        }
     }
+
+    private fun showRecordingActions(recording: Recording) {
+        val uri = recording.uri
+        val markers = RecordingRepository.markers(this, uri)
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (uri in ready) actions += "Открыть текст" to { showText(recording) }
+        if (work[TranscriptionWorker.name(uri)]?.state?.isFinished == false) {
+            actions += "Отменить расшифровку" to { TranscriptionWorker.cancel(this, uri) }
+        } else {
+            val label = if (uri in ready) "Расшифровать заново" else "Расшифровать"
+            actions += label to {
+                if (!TranscriptionWorker.enqueue(this, uri, recording.title)) message("Не удалось запустить расшифровку")
+            }
+        }
+        if (markers.isNotEmpty()) actions += getString(R.string.show_markers) to {
+            AlertDialog.Builder(this).setTitle(R.string.show_markers)
+                .setItems(markers.mapIndexed { i, ms ->
+                    getString(R.string.marker_list_item, i + 1, RecordingRepository.formatDuration(ms / 1000))
+                }.toTypedArray()) { _, i -> playRecording(recording, markers[i].toInt()) }
+                .setNegativeButton(R.string.cancel, null).show()
+            Unit
+        }
+        actions += getString(R.string.delete_ok) to { confirmDelete(recording) }
+        AlertDialog.Builder(this).setTitle(recording.title)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun showText(recording: Recording) {
+        lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                runCatching { Transcripts.read(applicationContext, recording.uri) }.getOrNull()
+            }
+            if (rows == null) { message("Не удалось прочитать текст. Повторите расшифровку."); return@launch }
+            if (rows.isEmpty()) { message("В записи не обнаружена речь"); return@launch }
+            val needle = binding.etSearch.text.toString().trim()
+            val dialog = AlertDialog.Builder(this@MainActivity).setTitle(recording.title)
+                .setAdapter(PassageAdapter(this@MainActivity, rows, needle)) { _, i ->
+                    playRecording(recording, rows[i].ms.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                }.setNeutralButton("Копировать") { _, _ ->
+                    val text = rows.joinToString("\n") { it.text }
+                    if (text.toByteArray().size > 200000) message("Для длинного текста выберите «Сохранить TXT»")
+                    else {
+                        val clip = ClipData.newPlainText(recording.title, text)
+                        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply {
+                            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        }
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                        if (Build.VERSION.SDK_INT < 33) message("Текст скопирован")
+                    }
+                }.setPositiveButton("Сохранить TXT") { _, _ ->
+                    exportSource = recording.uri
+                    saveText.launch(recording.title + ".txt")
+                }.setNegativeButton("Закрыть", null).show()
+            val first = rows.indexOfFirst { it.text.contains(needle, ignoreCase = true) }
+            if (first > 0) dialog.listView.setSelection(first)
+        }
+    }
+
+    private var exportSource: Uri? = null
+    private val saveText = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { target ->
+        val source = exportSource
+        exportSource = null
+        if (target != null && source != null) lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rows = Transcripts.read(applicationContext, source)
+                    checkNotNull(contentResolver.openOutputStream(target, "wt")).bufferedWriter().use { writer ->
+                        rows.forEach { writer.appendLine("${RecordingRepository.formatDuration(it.ms / 1000)}  ${it.text}") }
+                    }
+                }.isSuccess
+            }
+            message(if (saved) "Текст сохранён" else "Не удалось сохранить текст")
+        }
+    }
+
     private fun confirmDelete(recording: Recording) {
         AlertDialog.Builder(this).setTitle(R.string.delete_title).setMessage(R.string.delete_message)
             .setPositiveButton(R.string.delete_ok) { _, _ ->

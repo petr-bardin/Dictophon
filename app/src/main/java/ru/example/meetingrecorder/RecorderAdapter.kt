@@ -10,7 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class RecordingItem(val recording: Recording, val favorite: Boolean)
+data class RecordingItem(val recording: Recording, val favorite: Boolean, val status: String? = null)
 
 class RecorderAdapter(
     private val onClick: (Recording) -> Unit,
@@ -24,6 +24,7 @@ class RecorderAdapter(
             val item = row.recording
             tvName.text = item.title
             tvMeta.text = "${SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(item.dateMillis))} · ${RecordingRepository.formatSize(item.sizeBytes)} · AAC"
+            row.status?.let { tvMeta.text = "$it · ${RecordingRepository.formatSize(item.sizeBytes)}" }
             tvDuration.text = RecordingRepository.formatDuration(item.durationSec)
             root.contentDescription = root.context.getString(R.string.play_recording, item.title)
             root.setOnClickListener { onClick(item) }

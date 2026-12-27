@@ -27,6 +27,29 @@ object RecordingRepository {
         return File(pending, "${safeTitle(title) ?: "Запись"}_$stamp.m4a")
     }
 
+    /** Copy only the user-selected file. Deleting the imported row never deletes the source. */
+    fun importAudio(context: Context, uri: Uri): Uri {
+        val title = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.substringBeforeLast('.') else null }
+        val tmp = createFile(context, title ?: "Импорт")
+        try {
+            checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                tmp.outputStream().use { input.copyTo(it) }
+            }
+            val meta = MediaMetadataRetriever()
+            try {
+                meta.setDataSource(tmp.path)
+                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes")
+                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes")
+                require(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) in
+                        setOf("audio/mp4", "audio/x-m4a", "video/mp4"))
+            } finally { meta.release() }
+            val target = File(localDir(context), tmp.name)
+            check(!target.exists() && tmp.renameTo(target))
+            return Uri.fromFile(target).also { TranscriptionWorker.enqueue(context, it, title) }
+        } finally { tmp.delete() }
+    }
+
     /** Keep a durable local file until publication succeeds. Failed publication remains playable in the archive. */
     fun registerCompleted(context: Context, path: String, title: String? = null): Uri {
         val source = File(path)
@@ -100,7 +123,11 @@ object RecordingRepository {
 
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         val deleted = if (uri.scheme == "content") context.contentResolver.delete(uri, null, null) > 0 else uri.path?.let { File(it).delete() } == true
-        if (deleted) context.getSharedPreferences("recording_metadata", Context.MODE_PRIVATE).edit().remove("markers:$uri").apply()
+        if (deleted) {
+            TranscriptionWorker.cancel(context, uri)
+            Transcripts.remove(context, uri)
+            context.getSharedPreferences("recording_metadata", Context.MODE_PRIVATE).edit().remove("markers:$uri").apply()
+        }
         deleted
     }.getOrDefault(false)
 

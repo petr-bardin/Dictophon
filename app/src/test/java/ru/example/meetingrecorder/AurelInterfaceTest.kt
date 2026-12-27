@@ -28,6 +28,10 @@ class AurelInterfaceTest {
     @Before fun connectRealServiceBinder() {
         serviceController = Robolectric.buildService(RecordingService::class.java).create()
         val app = RuntimeEnvironment.getApplication()
+        // Robolectric skips AndroidX Startup content providers.
+        if (runCatching { androidx.work.WorkManager.getInstance(app) }.isFailure) {
+            androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        }
         shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, RecordingService::class.java), serviceController.get().onBind(Intent()))
     }
     @After fun destroyService() { serviceController.destroy() }

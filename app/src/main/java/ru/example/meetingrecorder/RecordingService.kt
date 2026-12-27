@@ -123,6 +123,7 @@ class RecordingService : Service() {
                 check(stopped && path != null) { getString(R.string.record_save_failed) }
                 uri = RecordingRepository.registerCompleted(this, path, title)
                 RecordingRepository.saveMarkers(this, uri, savedMarkers)
+                TranscriptionWorker.enqueue(this, uri, title)
             } catch (e: Exception) {
                 Log.e(TAG, "Unable to save recording", e)
                 error = getString(R.string.record_save_failed)
@@ -164,7 +165,7 @@ class RecordingService : Service() {
         // Preserve a valid interrupted recording in app storage whenever the recorder can finalize it.
         if (state == State.RECORDING || state == State.PAUSED) {
             val path = outputPath
-            if (engine.stop() && path != null) storage.execute { runCatching { RecordingRepository.registerCompleted(this, path, null) } }
+            if (engine.stop() && path != null) storage.execute { runCatching { TranscriptionWorker.enqueue(this, RecordingRepository.registerCompleted(this, path, null), null) } }
         } else engine.release()
         storage.shutdown(); super.onDestroy()
     }

@@ -19,3 +19,5 @@ local.properties
 # Signing keys remain outside version control.
 *.keystore
 *.jks
+
+core/target/
