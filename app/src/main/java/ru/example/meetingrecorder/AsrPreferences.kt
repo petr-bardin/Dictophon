@@ -15,16 +15,18 @@ internal enum class AsrProfile(val label: String) {
     MEETING("Совещание"), DICTATION("Диктовка"), LECTURE("Лекция")
 }
 
-internal data class AsrSettings(val profile: AsrProfile, val terms: List<String>, val retry: Boolean) {
+internal data class AsrSettings(
+    val profile: AsrProfile, val terms: List<String>, val retry: Boolean, val denoise: Boolean = false
+) {
     // Keep a snapshot per queued recording. Editing another dictionary must not
     // change an already queued job, even after a process restart.
     fun workData(uri: String, title: String?): Data = workDataOf(
         "uri" to uri, "title" to title.orEmpty().take(100), "profile" to profile.name,
-        "terms" to terms.joinToString("\n"), "retry" to retry
+        "terms" to terms.joinToString("\n"), "retry" to retry, "denoise" to denoise
     )
 
     fun nativeConfig(title: String): String = JSONObject()
-        .put("profile", profile.name).put("retry", retry)
+        .put("profile", profile.name).put("retry", retry).put("denoise", denoise)
         .put("terms", JSONArray(terms)).put("title", title).toString()
 }
 
@@ -77,19 +79,21 @@ internal object AsrPreferences {
     fun read(context: Context): AsrSettings {
         val doc = document(context)
         val profile = AsrProfile.valueOf(doc.optString("profile", AsrProfile.MEETING.name))
-        return AsrSettings(profile, lookup(context, doc, profile), doc.optBoolean("retry", true))
+        return AsrSettings(profile, lookup(context, doc, profile), doc.optBoolean("retry", true),
+            doc.optBoolean("denoise", false))
     }
 
     fun forJob(context: Context, data: Data): AsrSettings {
         // Work queued by AUREL 2.1 has no snapshot.
         val profile = data.getString("profile") ?: return read(context)
         return AsrSettings(AsrProfile.valueOf(profile), parse(requireNotNull(data.getString("terms"))),
-            data.getBoolean("retry", true))
+            data.getBoolean("retry", true), data.getBoolean("denoise", false))
     }
 
     @Synchronized
     fun save(context: Context, settings: AsrSettings, dictionaries: Map<AsrProfile, List<String>> = emptyMap()) {
         val doc = document(context).put("profile", settings.profile.name).put("retry", settings.retry)
+            .put("denoise", settings.denoise)
         for ((profile, terms) in dictionaries + (settings.profile to settings.terms)) {
             doc.put(profile.name, parse(terms.joinToString("\n")).joinToString("\n"))
         }

@@ -69,6 +69,7 @@ class ProfileInterfaceTest {
 
     private val Dialog.dictionary get() = requireNotNull(findViewById<EditText>(R.id.etDictionary))
     private val Dialog.retry get() = requireNotNull(findViewById<CompoundButton>(R.id.retryUnclear))
+    private val Dialog.denoise get() = requireNotNull(findViewById<CompoundButton>(R.id.denoise))
     private val Dialog.profile get() =
         requireNotNull(findViewById<MaterialButtonToggleGroup>(R.id.profileGroup)).checkedButtonId
 
@@ -76,6 +77,7 @@ class ProfileInterfaceTest {
         val dialog = open()
         assertEquals(R.id.profileMeeting, dialog.profile)
         assertTrue(dialog.retry.isChecked)
+        assertFalse(dialog.denoise.isChecked)
         assertTrue("ГИП" in dialog.dictionary.text.lines())
         capture(dialog)
 
@@ -86,6 +88,7 @@ class ProfileInterfaceTest {
         dialog.click(R.id.profileLecture)
         dialog.dictionary.setText("Конструкция\nФундамент")
         dialog.click(R.id.retryUnclear)
+        dialog.click(R.id.denoise)
         dialog.click(R.id.profileMeeting)
         assertEquals("ГИП\nRevit", dialog.dictionary.text.toString().trim())
         dialog.click(R.id.profileLecture)
@@ -95,6 +98,7 @@ class ProfileInterfaceTest {
         assertEquals(AsrProfile.LECTURE, saved.profile)
         assertEquals(listOf("Конструкция", "Фундамент"), saved.terms)
         assertFalse(saved.retry)
+        assertTrue(saved.denoise)
         assertEquals(listOf("Пётр"), AsrPreferences.terms(activity, AsrProfile.DICTATION))
         assertEquals(listOf("ГИП", "Revit"), AsrPreferences.terms(activity, AsrProfile.MEETING))
 
@@ -102,6 +106,7 @@ class ProfileInterfaceTest {
         val reopened = open(R.id.btnArchiveAsr)
         assertEquals(R.id.profileLecture, reopened.profile)
         assertFalse(reopened.retry.isChecked)
+        assertTrue(reopened.denoise.isChecked)
         assertEquals(saved.terms, reopened.dictionary.text.toString().trim().lines())
         reopened.click(R.id.btnCloseAsr)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveScreen).visibility)
@@ -111,6 +116,7 @@ class ProfileInterfaceTest {
         val before = AsrPreferences.read(activity)
         val dialog = open()
         dialog.dictionary.setText("Черновик")
+        dialog.click(R.id.denoise)
         dialog.click(R.id.profileDictation)
         dialog.click(R.id.retryUnclear)
         dialog.dictionary.setText((1..121).joinToString("\n") { "Термин $it" })

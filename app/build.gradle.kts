@@ -12,8 +12,8 @@ android {
         if (!providers.gradleProperty("inPlace").isPresent) applicationIdSuffix = ".v2"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2"
+        versionCode = 9
+        versionName = "2.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

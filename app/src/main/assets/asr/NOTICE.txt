@@ -1,6 +1,6 @@
-AUREL 2.2
+AUREL 2.6 (local fork of AUREL 2.2)
 Project: https://github.com/petr-bardin/Dictophon
-Source package: AUREL-2.2-source.zip (README.md, scripts/aurel-file.patch).
+Source package: AUREL-2.6-source.zip (README.md, scripts/aurel-file.patch).
 Modified TinyASR file decoding, selective retry and context capacity (2026-12-27).
 The combined build with TinyASR is distributed under GPL-3.0-or-later.
 See LICENSE.txt in this directory.
@@ -11,3 +11,7 @@ https://huggingface.co/TelegramMessenger/TinyASR
 Training data attribution: https://huggingface.co/datasets/espnet/yodas3
 
 Silero VAD: https://github.com/snakers4/silero-vad (see Silero-MIT.txt).
+
+Optional on-device noise suppression before transcription (2026-12-28).
+RNNoise via nnnoiseless 0.5.2, including the built-in network weights.
+https://github.com/jneem/nnnoiseless (see RNNoise-BSD.txt and RNNoise-dependencies.txt).

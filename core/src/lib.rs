@@ -2,6 +2,7 @@
 //! Android owns audio capture, AAC decoding, scheduling and transcript persistence.
 
 mod bridge;
+mod denoise;
 mod pcm;
 
 use pcm::Converter;
@@ -24,6 +25,7 @@ struct Settings {
     beam: usize,
     bonus: f32,
     retry: bool,
+    denoise: bool,
     terms: Vec<String>,
     title: String,
 }
@@ -55,6 +57,7 @@ impl Settings {
             beam,
             bonus,
             retry,
+            denoise: cfg["denoise"].as_bool().unwrap_or(false),
             terms,
             title,
         })
@@ -63,6 +66,7 @@ impl Settings {
 
 struct Engine {
     pcm: Converter,
+    denoiser: Option<denoise::Denoiser>,
     asr: Recognizer,
     finished: bool,
 }
@@ -75,8 +79,15 @@ impl Engine {
         rate: i32,
         channels: i32,
     ) -> Result<Self, String> {
-        let pcm = Converter::new(rate, channels)?;
         let cfg = Settings::parse(context)?;
+        let (pcm, denoiser) = if cfg.denoise {
+            (
+                Converter::to_rate(rate, channels, denoise::RATE)?,
+                Some(denoise::Denoiser::new()?),
+            )
+        } else {
+            (Converter::new(rate, channels)?, None)
+        };
         let mut models = Models::load_file(model, vad)
             .map_err(|why| format!("Не удалось открыть модели TinyASR: {why}"))?;
         // Bound the worker pool even on big.LITTLE devices. The decoder runs off the UI thread.
@@ -95,6 +106,7 @@ impl Engine {
         })?;
         Ok(Self {
             pcm,
+            denoiser,
             asr,
             finished: false,
         })
@@ -106,10 +118,13 @@ impl Engine {
         if self.finished {
             return Err("Распознавание уже завершено".into());
         }
-        let audio = match input {
+        let mut audio = match input {
             Some(data) => self.pcm.push(data)?,
             None => self.pcm.finish(),
         };
+        if let Some(denoiser) = &mut self.denoiser {
+            audio = denoiser.process(&audio, input.is_none())?;
+        }
         let mut words = Vec::new();
         self.asr.with_dependent_mut(|_, file| {
             file.push(&audio);
@@ -148,6 +163,7 @@ mod tests {
         let close = Settings::parse(r#"{"profile":"DICTATION","terms":[],"retry":true}"#).unwrap();
         assert_eq!(meeting.terms, ["ГИП", "API"]);
         assert_eq!(meeting.bonus, 0.55);
+        assert!(!meeting.denoise);
         assert!(meeting.retry && !lecture.retry);
         assert!(
             lecture.beam > meeting.beam
@@ -171,13 +187,19 @@ mod tests {
         if model.is_err() && vad.is_err() {
             return;
         }
-        let mut engine = Engine::new(&model.unwrap(), &vad.unwrap(), TEST_CFG, 44_100, 1).unwrap();
-        let second = vec![0.0; 44_100];
-        for _ in 0..5 {
-            assert_eq!(engine.process(Some(&second)).unwrap(), "[]");
+        let (model, vad) = (model.unwrap(), vad.unwrap());
+        for denoise in [false, true] {
+            let mut cfg: Value = serde_json::from_str(TEST_CFG).unwrap();
+            cfg["denoise"] = json!(denoise);
+            let mut engine = Engine::new(&model, &vad, &cfg.to_string(), 44_100, 1).unwrap();
+            assert_eq!(engine.denoiser.is_some(), denoise);
+            let second = vec![0.0; 44_100];
+            for _ in 0..5 {
+                assert_eq!(engine.process(Some(&second)).unwrap(), "[]");
+            }
+            assert_eq!(engine.process(None).unwrap(), "[]");
+            assert!(engine.process(None).is_err());
+            assert!(engine.process(Some(&second)).is_err());
         }
-        assert_eq!(engine.process(None).unwrap(), "[]");
-        assert!(engine.process(None).is_err());
-        assert!(engine.process(Some(&second)).is_err());
     }
 }

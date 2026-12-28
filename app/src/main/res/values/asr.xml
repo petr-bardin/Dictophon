@@ -7,6 +7,8 @@
     <string name="asr_for_lecture">Для длинных выступлений. Поиск охватывает больше вариантов слов.</string>
     <string name="asr_retry">Перепроверять неясные фрагменты</string>
     <string name="asr_retry_help">Повторное распознавание может занять больше времени.</string>
+    <string name="asr_denoise">Подавлять шум нейросетью</string>
+    <string name="asr_denoise_help">RNNoise уменьшает фоновый шум перед распознаванием на телефоне. Исходная запись не меняется.</string>
     <string name="asr_dictionary">Словарь · %1$d</string>
     <string name="asr_term_instructions">По одному слову или выражению на строку. До 120 строк по 64 символа.</string>
     <string name="asr_terms_label">Словарь профиля</string>

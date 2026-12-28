@@ -49,6 +49,14 @@
                 android:text="@string/asr_retry" android:textSize="15sp"
                 app:buttonTint="@color/brass" android:textColor="@color/ivory"/>
             <TextView style="@style/AurelAsrHelp" android:text="@string/asr_retry_help"
+                android:layout_marginBottom="4dp"/>
+            <androidx.appcompat.widget.AppCompatCheckBox
+                android:id="@+id/denoise" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:paddingStart="6dp" android:paddingEnd="0dp"
+                android:text="@string/asr_denoise" android:textSize="15sp"
+                app:buttonTint="@color/brass" android:textColor="@color/ivory"/>
+            <TextView style="@style/AurelAsrHelp" android:text="@string/asr_denoise_help"
                 android:layout_marginBottom="14dp"/>
             <View android:layout_width="match_parent" android:layout_height="1dp"
                 android:background="#374034" android:layout_marginBottom="6dp"/>

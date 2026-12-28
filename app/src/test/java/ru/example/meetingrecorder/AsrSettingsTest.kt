@@ -16,12 +16,27 @@ import java.io.File
 class AsrSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @Test fun denoisingIsOptInAndBelongsToTheQueuedRecording() {
+        File(app.noBackupFilesDir, "recognition.json").writeText(
+            """{"profile":"MEETING","retry":true,"MEETING":"Фасады"}""")
+        val original = AsrPreferences.read(app)
+        assertFalse(original.denoise)
+        val oldJob = workDataOf("profile" to "MEETING", "terms" to "Фасады", "retry" to true)
+        assertEquals(original, AsrPreferences.forJob(app, oldJob))
+        val enabled = original.copy(denoise = true)
+        val job = enabled.workData("content://audio/2", null)
+        val actual = AsrPreferences.forJob(app, job)
+        assertEquals(enabled, actual)
+        assertTrue(JSONObject(actual.nativeConfig("")).getBoolean("denoise"))
+        assertEquals(original, AsrPreferences.read(app))
+    }
+
     @Test fun queuedJobUsesItsOwnProfileAfterPreferencesChange() {
         val settings = AsrPreferences.read(app)
         assertEquals(AsrProfile.MEETING, settings.profile)
         assertEquals(57, settings.terms.size)
         val data = settings.workData("content://audio/1", "Совещание")
-        val custom = AsrSettings(AsrProfile.LECTURE, listOf("ГИС", "Фасады"), false)
+        val custom = AsrSettings(AsrProfile.LECTURE, listOf("ГИС", "Фасады"), false, denoise = true)
         AsrPreferences.save(app, custom)
         assertEquals(settings, AsrPreferences.forJob(app, data))
         assertEquals(custom, AsrPreferences.forJob(app, workDataOf("uri" to "file:///old")))

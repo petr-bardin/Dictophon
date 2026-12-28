@@ -1,4 +1,4 @@
-//! Streaming, linear-phase conversion of interleaved Android PCM to 16 kHz mono.
+//! Streaming, linear-phase conversion of interleaved Android PCM to mono.
 //! Keep the sampling clock and the filter history across decoder buffer boundaries.
 use std::f64::consts::PI;
 
@@ -8,22 +8,27 @@ const PHASES: usize = 512;
 pub struct Converter {
     channels: usize,
     rate: usize,
+    output_rate: usize,
     radius: usize,
     bank: Vec<Vec<f32>>,
     samples: Vec<f32>,
-    // Position of the next output frame in source frames * HZ, relative to
+    // Position of the next output frame in source frames * output_rate, relative to
     // samples[radius]. Rebased on every push, even on 32-bit targets.
     next: usize,
 }
 
 impl Converter {
     pub fn new(rate: i32, channels: i32) -> Result<Self, String> {
+        Self::to_rate(rate, channels, HZ)
+    }
+
+    pub fn to_rate(rate: i32, channels: i32, output_rate: usize) -> Result<Self, String> {
         if !(8_000..=96_000).contains(&rate) || !matches!(channels, 1 | 2) {
             return Err("Нужен звук от 8 до 96 кГц, моно или стерео".into());
         }
         let rate = rate as usize;
-        let scale = (HZ as f64 / rate as f64).min(1.0);
-        let radius = if rate == HZ {
+        let scale = (output_rate as f64 / rate as f64).min(1.0);
+        let radius = if rate == output_rate {
             0
         } else {
             (18.0 / scale).ceil() as usize
@@ -50,6 +55,7 @@ impl Converter {
         Ok(Self {
             channels: channels as usize,
             rate,
+            output_rate,
             radius,
             bank,
             samples: vec![0.0; radius],
@@ -86,10 +92,10 @@ impl Converter {
         let mut output = Vec::new();
         let limit = self.samples.len().saturating_sub(2 * self.radius);
         // Keep the frame index separate so the phase never grows with the file.
-        let mut frame = self.next / HZ;
-        let mut remainder = self.next % HZ;
+        let mut frame = self.next / self.output_rate;
+        let mut remainder = self.next % self.output_rate;
         while frame < limit {
-            let phase = remainder * PHASES / HZ;
+            let phase = remainder * PHASES / self.output_rate;
             let filtered = self.samples[frame..]
                 .iter()
                 .zip(&self.bank[phase])
@@ -97,12 +103,12 @@ impl Converter {
                 .sum::<f32>();
             output.push(filtered.clamp(-1.0, 1.0));
             remainder += self.rate;
-            frame += remainder / HZ;
-            remainder %= HZ;
+            frame += remainder / self.output_rate;
+            remainder %= self.output_rate;
         }
         let consumed = frame.min(limit);
         self.samples.drain(..consumed);
-        self.next = (frame - consumed) * HZ + remainder;
+        self.next = (frame - consumed) * self.output_rate + remainder;
         output
     }
 }
