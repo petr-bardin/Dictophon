@@ -15,3 +15,12 @@ local.properties
 *.log
 *.tmp
 *.swp
+
+# Signing keys remain outside version control.
+*.keystore
+*.jks
+
+core/target/
+
+# Private audio used for local checks.
+/upload/

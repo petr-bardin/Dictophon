@@ -1,0 +1,156 @@
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -2217,7 +2217,8 @@
+         lang: usize,
+         beam: usize,
+         ctx: Option<&crate::context::ContextGraph>,
+-    ) -> Vec<Token> {
++        bonus: f32,
++    ) -> (Vec<Token>, f32) {
+         let ep = self.joiner.enc.apply(enc, t);
+         let mut ihc = IhCache::default();
+         let (out, ids) = &self.joiner.out[lang];
+@@ -2240,7 +2241,7 @@
+         let mut buckets: Vec<Vec<Hyp>> = (0..t).map(|_| Vec::new()).collect();
+         let mut done: Vec<Hyp> = Vec::new();
+         if t == 0 {
+-            return Vec::new();
++            return (Vec::new(), f32::NEG_INFINITY);
+         }
+         let mut lt: Vec<f32> = Vec::new();
+         let mut ld: Vec<f32> = Vec::new();
+@@ -2290,6 +2291,8 @@
+                         } else {
+                             val
+                         };
++                        // AUREL file mode. Keep the acoustic logp untouched for uncertainty detection.
++                        let biased = if matches!(ids[idx], 0 | 12) { biased } else { biased + bonus };
+                         if top.len() < kk || biased > top.last().unwrap().0 {
+                             let pos = top.iter().position(|&(v, _)| biased > v).unwrap_or(top.len());
+                             top.insert(pos, (biased, idx));
+@@ -2350,7 +2353,45 @@
+                 h.logp += cg.finalize(h.ctx);
+             }
+         }
+-        Model::best(&done)
++        done.into_iter().max_by(|a, b| a.logp.total_cmp(&b.logp))
++            .map(|h| (h.toks, h.logp)).unwrap_or((Vec::new(), f32::NEG_INFINITY))
++    }
++
++    /// AUREL 2.2. Reuse the encoder output on a doubtful piece. Both searches use the same
++    /// objective (including the completed context graph), so a worse path cannot displace it.
++    pub(crate) fn file_search(&self, enc: &[f32], te: usize, lang: usize, beam: usize,
++        ctx: Option<&crate::context::ContextGraph>, bonus: f32, retry: bool,
++    ) -> (Vec<Token>, bool, bool) {
++        let Some(dur) = self.dur.as_ref().filter(|_| beam > 1) else {
++            return (self.search(enc, te, lang, beam, false, ctx), false, false);
++        };
++        let (first, score) = self.beam_tdt(dur, enc, te, lang, beam, ctx, bonus);
++        if !retry || te < 12 {
++            return (first, false, false);
++        }
++        // Token posteriors are a heuristic, not calibrated confidence probabilities.
++        // Also catch speech windows where the first pass emitted unusually little text.
++        let mut n = 0usize;
++        let mut weak = 0usize;
++        let mut logp = 0.0f32;
++        for t in first.iter().filter(|t| t.id != 12) {
++            n += 1;
++            logp += t.logp;
++            weak += usize::from(t.logp < -2.0);
++        }
++        let doubtful = n * 12 < te || logp < -0.55 * n as f32 || (weak >= 2 && weak * 7 >= n);
++        if !doubtful {
++            return (first, false, false);
++        }
++        let (alt, alt_score) = self.beam_tdt(dur, enc, te, lang, beam + 4, ctx, bonus);
++        // Discard empty alternatives and severe length outliers. Never concatenate hypotheses.
++        let k = alt.iter().filter(|t| t.id != 12).count();
++        let plausible = k > 0 && k * 4 + 8 >= n * 3 && k <= n + n / 3 + 3;
++        if plausible && alt_score > score && !first.iter().map(|t| t.id).eq(alt.iter().map(|t| t.id)) {
++            (alt, true, true)
++        } else {
++            (first, true, false)
++        }
+     }
+ 
+     fn start_beam(&self, lang: usize) -> Vec<Hyp> {
+@@ -2429,7 +2470,7 @@
+         let search = || {
+             if beam > 1 {
+                 if let Some(dur) = &self.dur {
+-                    return self.beam_tdt(dur, enc, te, lang, beam, ctx);
++                    return self.beam_tdt(dur, enc, te, lang, beam, ctx, 0.0).0;
+                 }
+                 let mut hyps = self.start_beam(lang);
+                 self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam, ctx);
+--- a/src/file.rs
++++ b/src/file.rs
+@@ -37,6 +37,9 @@
+     vad_done: usize,
+     lang: usize, // its place among the model's languages
+     beam: usize,
++    token_bonus: f32,
++    retry: bool,
++    retries: (usize, usize),
+     open0: usize,        // global frame where the next piece starts
+     ctx: usize,          // frames of left context for it
+     eou_tried_to: usize, // global frame up to which EOU was already checked for the current `open0`
+@@ -62,7 +65,19 @@
+             lang, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
+             para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
+             ctx_graph: None, eof: false,
++            token_bonus: 0.0, retry: false, retries: (0, 0),
+         })
++    }
++
++    /// AUREL file mode. Configure once before feeding audio. No changes to live sessions.
++    pub fn set_file_decoding(&mut self, token_bonus: f32, retry: bool) {
++        self.token_bonus = token_bonus;
++        self.retry = retry;
++    }
++
++    /// Number of re-decoded pieces and accepted alternatives. No audio or text retained.
++    pub fn retry_stats(&self) -> (usize, usize) {
++        self.retries
+     }
+ 
+     /// Bias beam search toward rare / OOV words automatically extracted from prioritized raw text sources
+@@ -332,12 +347,22 @@
+             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
+             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
+             let cg = self.ctx_graph.as_ref();
+-            let (tk, map) = match pre {
+-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
++            let (map, encoded) = match pre {
++                Some((map, enc)) => (map, Some(enc)),
+                 None => {
+                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
+-                    (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)
+-                }
++                    (map, self.m.asr.encode_audio(&x, self.lang))
++                }
++            };
++            let tk = if let Some((enc, te)) = encoded {
++                let (tokens, retried, replaced) = self.m.asr.file_search(
++                    &enc, te, self.lang, self.beam, cg, self.token_bonus, self.retry,
++                );
++                self.retries.0 += usize::from(retried);
++                self.retries.1 += usize::from(replaced);
++                tokens
++            } else {
++                Vec::new()
+             };
+             let tk: Vec<Token> = if map.is_empty() {
+                 Vec::new()
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -53,7 +53,7 @@
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+         let bpe = BpeEncoder::new(pieces, allowed_ids);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases.iter().take(120) {
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;

@@ -1,0 +1,52 @@
+<resources>
+    <string name="asr_settings">Настройки расшифровки</string>
+    <string name="asr_heading">Расшифровка</string>
+    <string name="asr_profile">Профиль</string>
+    <string name="asr_for_meeting">Для обсуждений с несколькими участниками и рабочими терминами.</string>
+    <string name="asr_for_dictation">Для одного голоса рядом с микрофоном.</string>
+    <string name="asr_for_lecture">Для длинных выступлений. Поиск охватывает больше вариантов слов.</string>
+    <string name="asr_retry">Перепроверять неясные фрагменты</string>
+    <string name="asr_retry_help">Повторное распознавание может занять больше времени.</string>
+    <string name="asr_dictionary">Словарь · %1$d</string>
+    <string name="asr_term_instructions">По одному слову или выражению на строку. До 120 строк по 64 символа.</string>
+    <string name="asr_terms_label">Словарь профиля</string>
+    <string name="asr_term_examples">Фамилия\nНазвание проекта\nАббревиатура</string>
+    <string name="asr_add_term">Добавить слово или выражение</string>
+    <string name="asr_reset">Сбросить</string>
+    <string name="asr_reset_prompt">Сбросить словарь?</string>
+    <string name="asr_reset_message">Вернётся исходный словарь профиля «%1$s». Изменения вступят в силу после сохранения.</string>
+    <string name="asr_save_start">Сохранить и расшифровать</string>
+    <string name="asr_reprocess">Расшифровать с профилем…</string>
+    <string name="asr_target">Запись «%1$s»</string>
+    <string name="asr_target_note">Профиль сохранится и для новых записей. Старый текст заменится после успешной расшифровки.</string>
+    <string name="asr_saved">Профиль «%1$s» сохранён</string>
+    <string name="asr_queued">В очереди · %1$s</string>
+    <string name="asr_error">Не удалось запустить расшифровку</string>
+    <string name="asr_pending_hint">Новый профиль будет применяться к следующим записям.</string>
+    <string name="asr_save_failed">Не удалось сохранить настройки. Проверьте свободное место.</string>
+    <string name="asr_too_long">Слишком большой фрагмент. Вставьте меньше строк.</string>
+
+    <style name="AurelProfileButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/asr_profile_type</item>
+        <item name="backgroundTint">@color/asr_profile_fill</item>
+        <item name="strokeColor">@color/brass</item>
+        <item name="cornerRadius">10dp</item>
+    </style>
+
+    <style name="AurelAsrHelp">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+</resources>

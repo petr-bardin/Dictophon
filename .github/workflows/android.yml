@@ -1,0 +1,56 @@
+name: AUREL Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: 1.91.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Android SDK 34 and NDK r28c
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Rust Android targets
+        run: rustup toolchain install 1.91.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      - name: Build APK and run Android unit tests
+        run: ./gradlew --no-daemon --max-workers=2 assembleDebug testDebugUnitTest
+      - name: Verify signature, both JNI libraries and speech models
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$apk"
+          for abi in arm64-v8a x86_64; do
+            unzip -p "$apk" "lib/$abi/libaurel_core.so" > "$RUNNER_TEMP/$abi.so"
+            test -s "$RUNNER_TEMP/$abi.so"
+          done
+          for model in en-ru-uk.tzf silero_vad.onnx; do
+            unzip -p "$apk" "assets/asr/$model.pack" | cmp - "build/tinyasr/models/$model.gz"
+          done
+          cp "$apk" AUREL-debug.apk
+          sha256sum AUREL-debug.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AUREL-debug-${{ github.run_number }}
+          path: |
+            AUREL-debug.apk
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

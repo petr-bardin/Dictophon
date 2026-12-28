@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/obsidian"
+    android:focusableInTouchMode="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="60dp" android:paddingStart="6dp" android:paddingEnd="12dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageButton android:id="@+id/btnCloseAsr" style="@style/AurelIconButton"
+            android:src="@drawable/ic_back" android:contentDescription="@string/cancel"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/asr_heading" android:fontFamily="@font/aurel_serif"
+            android:textSize="28sp" android:textColor="@color/ivory"/>
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:scrollbars="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingStart="18dp" android:paddingEnd="18dp"
+            android:paddingBottom="8dp" android:paddingTop="6dp">
+            <TextView android:id="@+id/targetRecording" style="@style/AurelAsrHelp"
+                android:visibility="gone" android:textColor="@color/brass" android:ellipsize="end"
+                android:maxLines="2" android:textSize="15sp" android:layout_marginBottom="4dp"/>
+            <TextView android:id="@+id/profileHelp" style="@style/AurelAsrHelp"
+                android:text="@string/asr_pending_hint" android:layout_marginBottom="14dp"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/asr_profile" android:textSize="19sp" android:textColor="@color/ivory"
+                android:layout_marginBottom="6dp" android:labelFor="@id/profileGroup"/>
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/profileGroup" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.button.MaterialButton android:id="@+id/profileMeeting"
+                    style="@style/AurelProfileButton" android:layout_weight="1.25"/>
+                <com.google.android.material.button.MaterialButton android:id="@+id/profileDictation"
+                    style="@style/AurelProfileButton" android:layout_weight="1.10"/>
+                <com.google.android.material.button.MaterialButton android:id="@+id/profileLecture"
+                    style="@style/AurelProfileButton" android:layout_weight="0.95"/>
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <TextView android:id="@+id/profileDescription" style="@style/AurelAsrHelp"
+                android:layout_marginTop="5dp" android:accessibilityLiveRegion="polite"/>
+            <androidx.appcompat.widget.AppCompatCheckBox
+                android:id="@+id/retryUnclear" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:layout_marginTop="12dp" android:paddingStart="6dp" android:paddingEnd="0dp"
+                android:text="@string/asr_retry" android:textSize="15sp"
+                app:buttonTint="@color/brass" android:textColor="@color/ivory"/>
+            <TextView style="@style/AurelAsrHelp" android:text="@string/asr_retry_help"
+                android:layout_marginBottom="14dp"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp"
+                android:background="#374034" android:layout_marginBottom="6dp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/dictionaryHeading" android:layout_width="0dp"
+                    android:layout_weight="1" android:layout_height="wrap_content"
+                    android:textSize="19sp" android:textColor="@color/ivory"
+                    android:labelFor="@id/etDictionary"/>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnResetDictionary" style="@style/AurelTextButton"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/asr_reset" android:textSize="13sp"/>
+                <ImageButton android:id="@+id/btnAddTerm" style="@style/AurelIconButton"
+                    android:contentDescription="@string/asr_add_term" android:src="@drawable/ic_add_term"/>
+            </LinearLayout>
+            <TextView style="@style/AurelAsrHelp" android:text="@string/asr_term_instructions"/>
+            <EditText android:id="@+id/etDictionary" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                android:minLines="4" android:padding="12dp" android:background="@drawable/search_field"
+                android:gravity="top|start" android:textSize="16sp" android:lineSpacingExtra="6dp"
+                android:textColor="@color/ivory" android:textColorHint="@color/muted"
+                android:inputType="textMultiLine|textNoSuggestions" android:imeOptions="flagNoExtractUi"
+                android:saveEnabled="false" android:hint="@string/asr_term_examples"
+                android:contentDescription="@string/asr_terms_label"/>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <TextView android:id="@+id/validationError" style="@style/AurelAsrHelp"
+        android:layout_marginStart="18dp" android:layout_marginEnd="18dp"
+        android:visibility="gone" android:textColor="#FFB4A6"
+        android:accessibilityLiveRegion="polite"/>
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnSaveAsr" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="54dp" android:layout_marginStart="18dp" android:layout_marginEnd="18dp"
+        android:layout_marginTop="6dp" android:layout_marginBottom="10dp" android:text="@string/save"
+        android:textAllCaps="false" android:textSize="15sp" app:cornerRadius="10dp"
+        app:backgroundTint="@color/brass" android:textColor="@color/obsidian"/>
+</LinearLayout>

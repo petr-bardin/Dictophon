@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="local_recordings" path="recordings/" />
+    <external-files-path name="imported_recordings" path="recordings/" />
+    <cache-path name="transcripts" path="shared_text/" />
+</paths>
