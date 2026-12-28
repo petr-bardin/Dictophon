@@ -1,0 +1,24 @@
+name: Publish AUREL 2.2
+on:
+  push:
+    branches: [release/aurel-2.2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify APK and corresponding source
+        run: |
+          cat dist-2.2/AUREL-2.2.apk.* > AUREL-2.2.apk
+          cat dist-2.2/AUREL-2.2-source.zip.* > AUREL-2.2-source.zip
+          sha256sum --check SHA256SUMS
+      - name: Publish verified files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.2 --target "$GITHUB_SHA" --title "AUREL 2.2" --notes-file RELEASE-2.2.md AUREL-2.2.apk AUREL-2.2-source.zip SHA256SUMS
