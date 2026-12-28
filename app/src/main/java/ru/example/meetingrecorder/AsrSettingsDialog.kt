@@ -44,7 +44,9 @@ class AsrSettingsDialog : DialogFragment(R.layout.dialog_asr_settings) {
             ui.btnSaveAsr.setText(R.string.asr_save_start)
         }
         ui.btnCloseAsr.setOnClickListener { dismiss() }
-        ui.retryUnclear.isChecked = AsrPreferences.read(context).retry
+        val saved = AsrPreferences.read(context)
+        ui.retryUnclear.isChecked = saved.retry
+        ui.denoise.isChecked = saved.denoise
         val buttons = mapOf(
             AsrProfile.MEETING to ui.profileMeeting,
             AsrProfile.DICTATION to ui.profileDictation,
@@ -118,7 +120,8 @@ class AsrSettingsDialog : DialogFragment(R.layout.dialog_asr_settings) {
                     return@setOnClickListener
                 }
             }
-            val settings = AsrSettings(selected, dictionaries.getValue(selected), ui.retryUnclear.isChecked)
+            val settings = AsrSettings(selected, dictionaries.getValue(selected),
+                ui.retryUnclear.isChecked, ui.denoise.isChecked)
             try {
                 AsrPreferences.save(context, settings, dictionaries)
             } catch (_: Exception) {

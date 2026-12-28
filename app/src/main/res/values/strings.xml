@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_version_title">AUREL 2.2</string>
-    <string name="app_name">AUREL 2.2 — Диктофон</string>
+    <string name="app_version_title">AUREL 2.6</string>
+    <string name="app_name">AUREL 2.6 — Диктофон</string>
     <string name="status_idle">Готов</string><string name="status_recording">Запись</string><string name="status_paused">Пауза</string><string name="status_saving">Сохранение…</string>
     <string name="btn_record">Начать запись</string><string name="btn_stop">Завершить и сохранить</string><string name="btn_pause">Приостановить</string><string name="btn_resume">Продолжить</string>
     <string name="open_archive">Архив записей</string><string name="open_studio">Студия</string><string name="add_marker">Добавить маркер</string><string name="about_app">О приложении</string>
